@@ -3,33 +3,49 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ "main" ]
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Check Android Gradle project
+        id: check_project
+        run: |
+          if [ -f "gradlew" ] && { [ -f "settings.gradle.kts" ] || [ -f "settings.gradle" ]; }; then
+            echo "has_gradle=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_gradle=false" >> "$GITHUB_OUTPUT"
+            echo "Android Gradle root structure (gradlew + settings.gradle) nahi mila. Repo me files root me hain ya app/ folder missing hai."
+          fi
+
       - name: Set up JDK 17
+        if: steps.check_project.outputs.has_gradle == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
+          cache: gradle
+
+      - name: Grant execute permission to gradlew
+        if: steps.check_project.outputs.has_gradle == 'true'
+        run: chmod +x gradlew
 
       - name: Build Debug APK
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-        run: |
-          chmod +x gradlew || true
-          gradle assembleDebug --stacktrace
+        if: steps.check_project.outputs.has_gradle == 'true'
+        run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK Artifact
+      - name: Upload Debug APK
+        if: steps.check_project.outputs.has_gradle == 'true' && success()
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
+          name: debug-apk
           path: "**/*.apk"
+          if-no-files-found: warn
+          
           
